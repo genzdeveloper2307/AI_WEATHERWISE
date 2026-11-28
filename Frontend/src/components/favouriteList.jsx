@@ -4,6 +4,7 @@ import {
   addFavorite,
   deleteFavorite
 } from '../services/api';
+import { Icon } from './Icons';
 
 function FavoriteList({ weather, onCitySelect }) {
   const [favorites, setFavorites] = useState([]);
@@ -70,57 +71,65 @@ function FavoriteList({ weather, onCitySelect }) {
   };
 
   return (
-    <div className="favorites-section">
-      <div className="favorites-header">
-        <h2>Favorite Cities</h2>
+    <section className="favorites-section">
+      <div className="section-head">
+        <div>
+          <h2>Favorite Cities</h2>
+          <p>Jump back to the places you check most.</p>
+        </div>
 
         <button
+          className="btn btn-primary"
           onClick={handleAddFavorite}
           disabled={!weather || loading}
         >
+          {loading ? <span className="spinner" /> : <Icon name="heart" size={18} />}
           {loading ? 'Adding...' : 'Add Current City'}
         </button>
       </div>
 
       {message && (
-        <p className="success-message">
-          {message}
+        <p className="alert alert--ok" role="status">
+          <Icon name="check" size={18} />{message}
         </p>
       )}
 
       {error && (
-        <p className="error-message">
-          {error}
+        <p className="alert alert--error" role="alert">
+          <Icon name="alert" size={18} />{error}
         </p>
       )}
 
       {favorites.length === 0 ? (
-        <p>No favorite cities yet.</p>
+        <p className="glass empty-note">No favorite cities yet.</p>
       ) : (
         <div className="favorite-list">
           {favorites.map((favorite) => (
             <div
-              className="favorite-item"
+              className="glass glass-hover favorite-item"
               key={favorite._id}
             >
               <button
                 className="favorite-city"
                 onClick={() => onCitySelect(favorite.city)}
               >
-                {favorite.city}, {favorite.country}
+                <Icon name="pin" size={18} />
+                <span>{favorite.city}, {favorite.country}</span>
               </button>
 
               <button
-                className="delete-button"
+                className="icon-btn delete-button"
                 onClick={() => handleDeleteFavorite(favorite._id)}
+                aria-label={`Delete ${favorite.city} from favorites`}
+                title="Delete"
               >
-                Delete
+                <Icon name="trash" size={18} />
               </button>
             </div>
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

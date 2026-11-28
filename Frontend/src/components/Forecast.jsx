@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { getForecast } from '../services/api';
+import { Icon, WeatherIcon } from './Icons';
+import { iconKind } from '../utils/theme';
 
 function Forecast({ city }) {
   const [forecast, setForecast] = useState([]);
@@ -95,10 +97,15 @@ function Forecast({ city }) {
     });
   };
 
-  return (
-    <div className="forecast-section">
+  const allLows = dailyForecast.map((d) => d.lowestTemperature);
+  const allHighs = dailyForecast.map((d) => d.highestTemperature);
+  const minT = Math.min(...allLows);
+  const span = Math.max(Math.max(...allHighs) - minT, 1);
 
-      <div className="forecast-header">
+  return (
+    <section className="forecast-section">
+
+      <div className="section-head">
         <div>
           <h2>5-Day Weather Forecast</h2>
 
@@ -109,17 +116,18 @@ function Forecast({ city }) {
         </div>
 
         <button
-          className="forecast-button"
+          className="btn btn-primary forecast-button"
           onClick={handleForecast}
           disabled={!city || loading}
         >
+          {loading ? <span className="spinner" /> : <Icon name="search" size={18} />}
           {loading ? 'Loading...' : 'View Forecast'}
         </button>
       </div>
 
       {error && (
-        <p className="error-message">
-          {error}
+        <p className="alert alert--error" role="alert">
+          <Icon name="alert" size={18} />{error}
         </p>
       )}
 
@@ -128,83 +136,44 @@ function Forecast({ city }) {
 
           <div className="forecast-location">
             <h3>
-              {forecastCity}, {forecastCountry}
+              <Icon name="pin" size={18} /> {forecastCity}, {forecastCountry}
             </h3>
           </div>
 
           <div className="forecast-grid">
 
-            {dailyForecast.map((day) => (
-              <div
-                className="forecast-card"
+            {dailyForecast.map((day, index) => (
+              <article
+                className="glass glass-hover forecast-card reveal"
+                style={{ animationDelay: `${index * 70}ms` }}
                 key={day.date}
               >
+                <h3>{formatDate(day.date)}</h3>
 
-                <div className="forecast-card-header">
-                  <h3>
-                    {formatDate(day.date)}
-                  </h3>
-                </div>
-
-                <div className="forecast-icon">
-                  {day.condition === 'Rain'
-                    ? '🌧️'
-                    : day.condition === 'Clouds'
-                    ? '☁️'
-                    : day.condition === 'Clear'
-                    ? '☀️'
-                    : '🌤️'}
-                </div>
+                <WeatherIcon kind={iconKind(day.condition, day.description)} size={64} />
 
                 <p className="forecast-condition">
                   {day.description}
                 </p>
 
                 <div className="forecast-temperature-range">
-                  <span className="forecast-high">
-                    {day.highestTemperature}°C
-                  </span>
-
-                  <span className="forecast-low">
-                    {day.lowestTemperature}°C
-                  </span>
+                  <span className="forecast-high">{day.highestTemperature}°C</span>
+                  <span className="forecast-low">{day.lowestTemperature}°C</span>
                 </div>
 
-                <div className="forecast-details">
+                <span className="range" aria-hidden="true">
+                  <i style={{
+                    left: `${((day.lowestTemperature - minT) / span) * 100}%`,
+                    width: `${Math.max(((day.highestTemperature - day.lowestTemperature) / span) * 100, 8)}%`
+                  }} />
+                </span>
 
-                  <div className="forecast-detail">
-                    <span>🌧️</span>
-                    <div>
-                      <small>Rain</small>
-                      <strong>
-                        {day.highestRainProbability}%
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="forecast-detail">
-                    <span>💧</span>
-                    <div>
-                      <small>Humidity</small>
-                      <strong>
-                        {day.averageHumidity}%
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="forecast-detail">
-                    <span>💨</span>
-                    <div>
-                      <small>Wind</small>
-                      <strong>
-                        {day.averageWindSpeed} m/s
-                      </strong>
-                    </div>
-                  </div>
-
-                </div>
-
-              </div>
+                <ul className="forecast-details">
+                  <li><Icon name="umbrella" size={16} /><small>Rain</small><strong>{day.highestRainProbability}%</strong></li>
+                  <li><Icon name="drop" size={16} /><small>Humidity</small><strong>{day.averageHumidity}%</strong></li>
+                  <li><Icon name="wind" size={16} /><small>Wind</small><strong>{day.averageWindSpeed} m/s</strong></li>
+                </ul>
+              </article>
             ))}
 
           </div>
@@ -212,7 +181,7 @@ function Forecast({ city }) {
         </div>
       )}
 
-    </div>
+    </section>
   );
 }
 
