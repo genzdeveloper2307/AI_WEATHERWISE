@@ -24,8 +24,23 @@ function FavoriteList({ weather, onCitySelect }) {
     }
   };
 
+  // Load the list once on mount. The setState calls happen after the await
+  // (not synchronously in the effect), and `cancelled` stops a late response
+  // from updating the component after it has unmounted.
   useEffect(() => {
-    loadFavorites();
+    let cancelled = false;
+
+    getFavorites()
+      .then((response) => {
+        if (!cancelled) setFavorites(response.data || []);
+      })
+      .catch((error) => {
+        if (!cancelled) setError(error.message);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleAddFavorite = async () => {

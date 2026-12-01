@@ -2,7 +2,8 @@
 
 const { GoogleGenAI } = require('@google/genai');
 
-const MODEL_NAME = 'gemini-3.6-flash';
+// Override with GEMINI_MODEL in .env if you ever need to switch models without a code change.
+const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 const REQUEST_TIMEOUT_MS = 45000;
 
 const buildPrompt = (city, weather) => {
@@ -47,8 +48,10 @@ const getWeatherRecommendation = async (city, weather) => {
 
   const prompt = buildPrompt(city, weather);
 
+  let timeoutId;
+
   const timeoutPromise = new Promise((_, reject) => {
-    setTimeout(() => {
+    timeoutId = setTimeout(() => {
       const err = new Error('Gemini API request timed out');
       err.type = 'TIMEOUT';
       reject(err);
@@ -66,7 +69,7 @@ const getWeatherRecommendation = async (city, weather) => {
           thinkingConfig: {
             thinkingLevel: 'minimal'
           },
-          maxOutputTokens: 500
+          maxOutputTokens: 1024
         }
       }),
       timeoutPromise
@@ -96,6 +99,9 @@ const getWeatherRecommendation = async (city, weather) => {
     err.type = 'AI_API_ERROR';
 
     throw err;
+  } finally {
+    // Always stop the timer so it can't linger after a successful response.
+    clearTimeout(timeoutId);
   }
 
   const text = response?.text;

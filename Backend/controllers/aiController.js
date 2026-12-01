@@ -5,6 +5,7 @@
 // stay inside their respective service files.
 
 const weatherService = require('../services/weatherService');
+const { readLocation } = require('./weatherController');
 const geminiService = require('../services/geminiService');
 
 // @route   POST /api/ai/recommendation
@@ -12,10 +13,10 @@ const geminiService = require('../services/geminiService');
 //          current weather
 // @access  Private (requires authMiddleware)
 const getRecommendation = async (req, res) => {
-  const { city } = req.body;
+  const { city, latitude, longitude } = req.body || {};
 
   // 1. Validate input.
-  if (!city || city.trim().length === 0) {
+  if (typeof city !== 'string' || city.trim().length === 0) {
     return res.status(400).json({
       success: false,
       message: 'City is required'
@@ -23,12 +24,25 @@ const getRecommendation = async (req, res) => {
   }
 
   const trimmedCity = city.trim();
+
+  // Optional coordinates (sent when the city was picked from the autocomplete)
+  // so the recommendation is for the exact place the user chose.
+  let coords = null;
+  if (latitude !== undefined || longitude !== undefined) {
+    const location = readLocation({ city: trimmedCity, lat: String(latitude), lon: String(longitude) });
+
+    if (location.error) {
+      return res.status(400).json({ success: false, message: location.error });
+    }
+    coords = location.coords;
+  }
+
   let weather;
 
   // 2. Get real current weather first — this is the "ground truth" that
   // will be handed to Gemini. If this fails, we never call Gemini at all.
   try {
-    weather = await weatherService.getCurrentWeatherByCity(trimmedCity);
+    weather = await weatherService.getCurrentWeatherByCity(trimmedCity, coords);
   } catch (error) {
     console.error('Weather fetch error (AI flow):', error.message);
 

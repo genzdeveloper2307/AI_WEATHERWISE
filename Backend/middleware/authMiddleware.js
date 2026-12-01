@@ -1,57 +1,60 @@
 // middleware/authMiddleware.js
 // Protects routes by requiring a valid JWT in the Authorization header.
-// On success, attaches the decoded user info to req.user and calls next()
-// so the request continues into the actual route handler.
+// On success, attaches the user's id to req.user and calls next().
+//
+// Beyond checking the signature and expiry, it confirms against the database that:
+//   - the account still exists and its email is verified, and
+//   - the password has not been changed since the token was issued
+//     (so a password reset ends every older session).
 
 const jwt = require('jsonwebtoken');
+const User = require('../models/User');
 
-const protect = (req, res, next) => {
-  // 1. Read the Authorization header.
-  const authHeader = req.headers.authorization;
+const deny = (res, code, message) =>
+  res.status(401).json({ success: false, code, message });
 
-  // 2 & 3. Expect "Authorization: Bearer <token>" and extract the token.
-  // If the header is missing entirely, or doesn't start with "Bearer ",
-  // there's no token to work with.
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({
-      success: false,
-      message: 'Authentication required'
-    });
+const protect = async (req, res, next) => {
+  // Expect exactly "Authorization: Bearer <token>" (scheme is case-insensitive).
+  const parts = (req.headers.authorization || '').trim().split(/\s+/);
+
+  if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer' || !parts[1]) {
+    return deny(res, 'AUTH_REQUIRED', 'Authentication required');
   }
 
-  const token = authHeader.split(' ')[1];
+  let decoded;
+  try {
+    // Pin the algorithm so a token can never pick its own ("alg" confusion / "none").
+    decoded = jwt.verify(parts[1], process.env.JWT_SECRET, { algorithms: ['HS256'] });
+  } catch {
+    // Bad signature, malformed or expired: one message, nothing about why, nothing logged
+    // (anyone can send junk tokens, so logging them would only fill the logs).
+    return deny(res, 'AUTH_INVALID_TOKEN', 'Invalid or expired token');
+  }
 
-  // If "Bearer " was present but nothing followed it (e.g. "Bearer "
-  // with trailing space and no token), treat it the same as missing.
-  if (!token) {
-    return res.status(401).json({
-      success: false,
-      message: 'Authentication required'
-    });
+  if (!decoded || typeof decoded.id !== 'string') {
+    return deny(res, 'AUTH_INVALID_TOKEN', 'Invalid or expired token');
   }
 
   try {
-    // 4. Verify the token using JWT_SECRET.
-    // jwt.verify() throws if the token is malformed, has an invalid
-    // signature, or has expired — all handled by the catch block below.
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select('isEmailVerified passwordChangedAt');
 
-    // 5 & 6. Read the user ID from the decoded payload and attach it
-    // to req.user so downstream route handlers can access it.
-    req.user = { id: decoded.id };
+    if (!user || user.isEmailVerified !== true) {
+      return deny(res, 'AUTH_INVALID_TOKEN', 'Invalid or expired token');
+    }
 
-    // 7. Allow the request to continue.
-    next();
+    // `iat` is in whole seconds, so compare in seconds.
+    if (user.passwordChangedAt && (decoded.iat || 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+      return deny(res, 'AUTH_SESSION_ENDED', 'Your password was changed. Please log in again.');
+    }
+
+    req.user = { id: String(user._id) };
+    return next();
   } catch (error) {
-    // Covers invalid signature, malformed token, and expired token
-    // (jwt.verify throws TokenExpiredError, JsonWebTokenError, etc.
-    // for all of these) — we return one consistent message either way
-    // so we don't leak details about why verification failed.
-    console.error('JWT verification error:', error.message);
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid or expired token'
-    });
+    // A malformed id (CastError) is just a bad token; anything else is a real failure.
+    if (error.name === 'CastError') {
+      return deny(res, 'AUTH_INVALID_TOKEN', 'Invalid or expired token');
+    }
+    return next(error);
   }
 };
 

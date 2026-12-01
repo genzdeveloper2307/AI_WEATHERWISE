@@ -12,31 +12,34 @@ const Favorite = require('../models/Favorite');
 // @access  Private
 const addFavorite = async (req, res) => {
   try {
-    const { city, country, latitude, longitude } = req.body;
+    const { city, country, latitude, longitude } = req.body || {};
 
     // 1. Validate required fields.
-    if (!city || city.trim().length === 0) {
+    if (typeof city !== 'string' || city.trim().length === 0) {
       return res.status(400).json({
         success: false,
         message: 'City is required'
       });
     }
 
-    if (!country || country.trim().length === 0) {
+    if (typeof country !== 'string' || country.trim().length === 0) {
       return res.status(400).json({
         success: false,
         message: 'Country is required'
       });
     }
 
-    if (latitude === undefined || latitude === null || isNaN(latitude)) {
+    const lat = Number(latitude);
+    const lon = Number(longitude);
+
+    if (latitude === undefined || latitude === null || latitude === '' || !Number.isFinite(lat) || lat < -90 || lat > 90) {
       return res.status(400).json({
         success: false,
         message: 'A valid latitude is required'
       });
     }
 
-    if (longitude === undefined || longitude === null || isNaN(longitude)) {
+    if (longitude === undefined || longitude === null || longitude === '' || !Number.isFinite(lon) || lon < -180 || lon > 180) {
       return res.status(400).json({
         success: false,
         message: 'A valid longitude is required'
@@ -50,8 +53,8 @@ const addFavorite = async (req, res) => {
       userId: req.user.id,
       city: city.trim(),
       country: country.trim(),
-      latitude,
-      longitude
+      latitude: lat,
+      longitude: lon
     });
 
     return res.status(201).json({

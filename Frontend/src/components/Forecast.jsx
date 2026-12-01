@@ -3,7 +3,7 @@ import { getForecast } from '../services/api';
 import { Icon, WeatherIcon } from './Icons';
 import { iconKind } from '../utils/theme';
 
-function Forecast({ city }) {
+function Forecast({ city, coords }) {
   const [forecast, setForecast] = useState([]);
   const [forecastCity, setForecastCity] = useState('');
   const [forecastCountry, setForecastCountry] = useState('');
@@ -20,7 +20,7 @@ function Forecast({ city }) {
       setLoading(true);
       setError('');
 
-      const response = await getForecast(city);
+      const response = await getForecast(city, coords);
 
       setForecast(response.data.forecast || []);
       setForecastCity(response.data.city);
@@ -66,12 +66,14 @@ function Forecast({ city }) {
         ) / items.length
       );
 
-      const averageWindSpeed = (
-        items.reduce(
-          (total, item) => total + item.windSpeed,
-          0
-        ) / items.length
-      ).toFixed(1);
+      // windSpeed can be null when the provider omits it; ignore those entries.
+      const windReadings = items
+        .map((item) => item.windSpeed)
+        .filter((speed) => Number.isFinite(speed));
+
+      const averageWindSpeed = windReadings.length
+        ? (windReadings.reduce((total, speed) => total + speed, 0) / windReadings.length).toFixed(1)
+        : '–';
 
       const mainCondition = items[Math.floor(items.length / 2)];
 

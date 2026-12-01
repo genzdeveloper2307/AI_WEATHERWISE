@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getCurrentWeather,
   getAIRecommendation
@@ -7,6 +7,7 @@ import {
 import FavoriteList from '../components/favouriteList';
 import Forecast from '../components/Forecast';
 import Brand from '../components/Brand';
+import CityAutocomplete from '../components/CityAutocomplete';
 import Recommendation from '../components/Recommendation';
 import { Icon, WeatherIcon } from '../components/Icons';
 import { themeFor, isNight, iconKind, fmt } from '../utils/theme';
@@ -27,13 +28,12 @@ function Dashboard({ user, onLogout, onThemeChange }) {
     onThemeChange?.(themeFor(weather));
   }, [weather, onThemeChange]);
 
-  const handleSearch = async (event) => {
-    event.preventDefault();
+  // Only the most recent search may update the screen. Without this, a slow
+  // response for an earlier city could overwrite the city the user searched last.
+  const searchId = useRef(0);
 
-    if (!city.trim()) {
-      setError('Please enter a city name');
-      return;
-    }
+  const fetchWeather = async (cityName, coords) => {
+    const requestId = ++searchId.current;
 
     try {
       setLoading(true);
@@ -42,15 +42,32 @@ function Dashboard({ user, onLogout, onThemeChange }) {
       setWeather(null);
       setAiRecommendation('');
 
-      const response = await getCurrentWeather(city.trim());
+      const response = await getCurrentWeather(cityName, coords);
 
-      setWeather(response.data);
+      if (requestId === searchId.current) {
+        setWeather(response.data);
+      }
     } catch (error) {
-      setError(error.message);
+      if (requestId === searchId.current) {
+        setError(error.message);
+      }
     } finally {
-      setLoading(false);
+      if (requestId === searchId.current) {
+        setLoading(false);
+      }
     }
   };
+
+  // Called by the search box once a city has been chosen from the suggestions.
+  const handleCitySelect = (place) => {
+    fetchWeather(place.name, { lat: place.latitude, lon: place.longitude });
+  };
+
+  // Coordinates of the city currently shown, so the AI tip and the forecast
+  // are for the same place as the weather card.
+  const weatherCoords = weather
+    ? { lat: weather.latitude, lon: weather.longitude }
+    : null;
 
   const handleAIRecommendation = async () => {
     if (!weather) {
@@ -63,7 +80,7 @@ function Dashboard({ user, onLogout, onThemeChange }) {
       setAiError('');
       setAiRecommendation('');
 
-      const response = await getAIRecommendation(weather.city);
+      const response = await getAIRecommendation(weather.city, weatherCoords);
 
       setAiRecommendation(response.recommendation);
     } catch (error) {
@@ -73,24 +90,9 @@ function Dashboard({ user, onLogout, onThemeChange }) {
     }
   };
 
-  const handleFavoriteCitySelect = async (favoriteCity) => {
+  const handleFavoriteCitySelect = (favoriteCity) => {
     setCity(favoriteCity);
-
-    try {
-      setLoading(true);
-      setError('');
-      setAiError('');
-      setWeather(null);
-      setAiRecommendation('');
-
-      const response = await getCurrentWeather(favoriteCity);
-
-      setWeather(response.data);
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      setLoading(false);
-    }
+    fetchWeather(favoriteCity);
   };
 
   const night = isNight(weather?.longitude);
@@ -124,20 +126,13 @@ function Dashboard({ user, onLogout, onThemeChange }) {
 
       <main className="dashboard-content">
 
-        <form onSubmit={handleSearch} className="glass search" role="search">
-          <Icon name="pin" className="search-pin" />
-          <input
-            type="text"
-            placeholder="Enter city name"
-            aria-label="City name"
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-          />
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? <span className="spinner" /> : <Icon name="search" size={18} />}
-            {loading ? 'Searching...' : 'Search'}
-          </button>
-        </form>
+        <CityAutocomplete
+          value={city}
+          onValueChange={setCity}
+          onSelect={handleCitySelect}
+          onInvalid={setError}
+          busy={loading}
+        />
 
         {error && (
           <p className="alert alert--error" role="alert">
@@ -244,7 +239,7 @@ function Dashboard({ user, onLogout, onThemeChange }) {
 
         {/* 5-Day Forecast */}
 
-        <Forecast city={weather?.city || city.trim()} />
+        <Forecast city={weather?.city || ''} coords={weatherCoords} />
 
         <FavoriteList
           weather={weather}

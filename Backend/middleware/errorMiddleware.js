@@ -13,7 +13,8 @@ const ApiError = require('../utils/ApiError');
 // URL). Without this, Express would fall through to its own default
 // HTML 404 page instead of our JSON error format.
 const notFound = (req, res, next) => {
-  const error = new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`);
+  // Path only: a query string could carry something that shouldn't be echoed or logged.
+  const error = new ApiError(404, `Route not found: ${req.method} ${req.originalUrl.split('?')[0]}`);
   next(error);
 };
 
@@ -22,7 +23,10 @@ const notFound = (req, res, next) => {
 // — that four-argument signature is what tells Express this is an
 // error-handling middleware rather than a normal one.
 const errorHandler = (err, req, res, next) => {
-  const isProduction = process.env.NODE_ENV === 'production';
+  // Stack traces are only exposed when NODE_ENV is explicitly "development"
+  // (an unset NODE_ENV must not leak them).
+  const exposeDetails = process.env.NODE_ENV === 'development';
+  const isProduction = !exposeDetails;
 
   let statusCode = err.statusCode || 500;
   let message = err.message || 'Something went wrong';
@@ -88,8 +92,19 @@ const errorHandler = (err, req, res, next) => {
     message = 'Something went wrong on the server';
   }
 
+  // Same error shape as the auth routes: { success, code, message }.
+  const CODE_BY_STATUS = {
+    400: 'BAD_REQUEST',
+    401: 'UNAUTHORIZED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    409: 'CONFLICT',
+    429: 'RATE_LIMITED'
+  };
+
   const response = {
     success: false,
+    code: typeof err.type === 'string' && err.isOperational ? err.type : CODE_BY_STATUS[statusCode] || 'SERVER_ERROR',
     message
   };
 
