@@ -1,7 +1,7 @@
 // Endpoints below already start with "/api/...", so strip any trailing slash or
 // trailing "/api" from the configured base URL to avoid "/api/api/..." requests.
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'https://weatherwise-nax6.onrender.com'
+  import.meta.env.VITE_API_BASE_URL || 'https://ai-weatherwise-h13r.onrender.com'
 ).replace(/\/+$/, '').replace(/\/api$/i, '');
 
 // Render's free tier can take ~30-60s to wake up after being idle,
